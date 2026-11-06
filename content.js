@@ -8,6 +8,22 @@
     // アクセントカラー (Rose / Crimson)
     const ACCENT_COLOR = '#e11d48';
 
+    // コンソールログ用設定
+    const LOG_PREFIX = '[Floating TOC]';
+    const LOG_STYLE = 'color: #e11d48; font-weight: bold;';
+
+    function log(message, ...args) {
+        console.log(`%c${LOG_PREFIX}%c ${message}`, LOG_STYLE, 'color: inherit;', ...args);
+    }
+
+    function logWarn(message, ...args) {
+        console.warn(`%c${LOG_PREFIX}%c ${message}`, LOG_STYLE, 'color: #d97706; font-weight: bold;', ...args);
+    }
+
+    function logError(message, ...args) {
+        console.error(`%c${LOG_PREFIX}%c ${message}`, LOG_STYLE, 'color: #dc2626; font-weight: bold;', ...args);
+    }
+
     // SVGアイコン定義 (emoji不使用)
     const ICONS = {
         chevronUp: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"></polyline></svg>',
@@ -56,7 +72,12 @@
     const configKey = Object.keys(siteConfigs).find((key) => currentHost.includes(key));
     const config = configKey ? siteConfigs[configKey] : null;
 
-    if (!config) return;
+    if (!config) {
+        logWarn(`対応外のホスト名です (${currentHost})`);
+        return;
+    }
+
+    log(`ロード完了: host=${currentHost}, config=${configKey}`);
 
     // ヘッダー分の余白
     const HEADER_OFFSET = 80;
@@ -81,12 +102,85 @@
     }
 
     /**
+     * 要素が属するスクロールコンテナを取得
+     */
+    function getScrollContainer(element) {
+        let parent = element ? element.parentElement : null;
+        while (parent && parent !== document.body && parent !== document.documentElement) {
+            const style = window.getComputedStyle(parent);
+            const overflowY = style.overflowY;
+            if ((overflowY === 'auto' || overflowY === 'scroll') && parent.scrollHeight > parent.clientHeight) {
+                return parent;
+            }
+            parent = parent.parentElement;
+        }
+        return window;
+    }
+
+    /**
      * 指定要素へスムーズスクロール
      */
-    function scrollToElement(element) {
+    function scrollToElement(element, label = '') {
         if (!element) return;
+
         element.style.scrollMarginTop = `${HEADER_OFFSET}px`;
-        element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        const container = getScrollContainer(element);
+        const rectBefore = element.getBoundingClientRect();
+
+        log(`スクロール実行 (${label}):`, {
+            element,
+            container: container === window ? 'window' : container,
+            currentRectTop: Math.round(rectBefore.top),
+            targetMargin: HEADER_OFFSET
+        });
+
+        // 1. scrollIntoView によるスクロール
+        try {
+            element.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        } catch (e) {
+            logWarn('scrollIntoView 失敗:', e);
+        }
+
+        // 2. 内部コンテナの scrollTop 直接制御 (フォールバック)
+        if (container !== window) {
+            try {
+                const containerRect = container.getBoundingClientRect();
+                const targetScrollTop = container.scrollTop + (rectBefore.top - containerRect.top) - HEADER_OFFSET;
+                container.scrollTo({
+                    top: Math.max(0, targetScrollTop),
+                    behavior: 'smooth'
+                });
+            } catch (e) {
+                logWarn('container.scrollTo 失敗:', e);
+            }
+        }
+    }
+
+    /**
+     * 最上部へスムーズスクロール
+     */
+    function scrollToTop(referenceElement) {
+        const container = referenceElement ? getScrollContainer(referenceElement) : getScrollContainer(document.body);
+        log('最上部へスクロール:', { container: container === window ? 'window' : container });
+
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (container !== window) {
+            container.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+    }
+
+    /**
+     * 最下部へスムーズスクロール
+     */
+    function scrollToBottom(referenceElement) {
+        const container = referenceElement ? getScrollContainer(referenceElement) : getScrollContainer(document.body);
+        const scrollHeight = container === window ? document.documentElement.scrollHeight : container.scrollHeight;
+        log('最下部へスクロール:', { container: container === window ? 'window' : container, scrollHeight });
+
+        window.scrollTo({ top: scrollHeight, behavior: 'smooth' });
+        if (container !== window) {
+            container.scrollTo({ top: scrollHeight, behavior: 'smooth' });
+        }
     }
 
     /**
@@ -109,16 +203,48 @@
      * 一つ上のセクションに戻る (user[n] -> user[n-1])
      */
     function scrollToPrevSection() {
+        log('─── [Prev ボタン押下] ───');
         const userMsgs = getUserMessages();
-        if (userMsgs.length === 0) return;
+        const allMsgs = getAllMessages();
 
-        const currentIdx = getCurrentSectionIndex(userMsgs);
+        log(`メッセージ取得結果: 全体=${allMsgs.length}件, ユーザー=${userMsgs.length}件`);
 
-        if (currentIdx <= 0) {
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (userMsgs.length === 0) {
+            logWarn('ユーザーメッセージが0件のためスクロールできません。セレクタ設定を確認してください');
+            return;
+        }
+
+        // 各ユーザーメッセージの位置テーブルを出力
+        console.table(userMsgs.map((el, i) => {
+            const rect = el.getBoundingClientRect();
+            return {
+                index: `user[${i + 1}]`,
+                top: Math.round(rect.top),
+                bottom: Math.round(rect.bottom),
+                text: (config.getText(el) || '').slice(0, 25)
+            };
+        }));
+
+        const targetLine = HEADER_OFFSET;
+        const tolerance = 25;
+
+        // 現在表示位置より上にある直近の要素を探す
+        let targetIdx = -1;
+        for (let i = userMsgs.length - 1; i >= 0; i--) {
+            const rect = userMsgs[i].getBoundingClientRect();
+            if (rect.top < targetLine - tolerance) {
+                targetIdx = i;
+                break;
+            }
+        }
+
+        if (targetIdx >= 0) {
+            const targetEl = userMsgs[targetIdx];
+            log(`移動先決定: user[${targetIdx + 1}] (rect.top: ${Math.round(targetEl.getBoundingClientRect().top)}px)`);
+            scrollToElement(targetEl, `user[${targetIdx + 1}]`);
         } else {
-            const targetIdx = currentIdx - 1;
-            scrollToElement(userMsgs[targetIdx]);
+            log('上にあるユーザーメッセージが存在しないため、ページの最上部へスクロールします');
+            scrollToTop(userMsgs[0]);
         }
     }
 
@@ -126,18 +252,48 @@
      * 一つ下のセクションに進む (user[n] -> user[n+1])
      */
     function scrollToNextSection() {
+        log('─── [Next ボタン押下] ───');
         const userMsgs = getUserMessages();
-        if (userMsgs.length === 0) return;
+        const allMsgs = getAllMessages();
 
-        const currentIdx = getCurrentSectionIndex(userMsgs);
+        log(`メッセージ取得結果: 全体=${allMsgs.length}件, ユーザー=${userMsgs.length}件`);
 
-        if (currentIdx === -1) {
-            scrollToElement(userMsgs[0]);
-        } else if (currentIdx >= userMsgs.length - 1) {
-            window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' });
+        if (userMsgs.length === 0) {
+            logWarn('ユーザーメッセージが0件のためスクロールできません。セレクタ設定を確認してください');
+            return;
+        }
+
+        // 各ユーザーメッセージの位置テーブルを出力
+        console.table(userMsgs.map((el, i) => {
+            const rect = el.getBoundingClientRect();
+            return {
+                index: `user[${i + 1}]`,
+                top: Math.round(rect.top),
+                bottom: Math.round(rect.bottom),
+                text: (config.getText(el) || '').slice(0, 25)
+            };
+        }));
+
+        const targetLine = HEADER_OFFSET;
+        const tolerance = 25;
+
+        // 現在表示位置より下にある最初の要素を探す
+        let targetIdx = -1;
+        for (let i = 0; i < userMsgs.length; i++) {
+            const rect = userMsgs[i].getBoundingClientRect();
+            if (rect.top > targetLine + tolerance) {
+                targetIdx = i;
+                break;
+            }
+        }
+
+        if (targetIdx >= 0) {
+            const targetEl = userMsgs[targetIdx];
+            log(`移動先決定: user[${targetIdx + 1}] (rect.top: ${Math.round(targetEl.getBoundingClientRect().top)}px)`);
+            scrollToElement(targetEl, `user[${targetIdx + 1}]`);
         } else {
-            const targetIdx = currentIdx + 1;
-            scrollToElement(userMsgs[targetIdx]);
+            log('下にあるユーザーメッセージが存在しないため、ページの最下部へスクロールします');
+            scrollToBottom(userMsgs[userMsgs.length - 1]);
         }
     }
 
@@ -146,10 +302,12 @@
      */
     function toggleTocVisibility() {
         if (tocContainer && document.body.contains(tocContainer)) {
+            log('目次パネルを閉じます');
             tocContainer.remove();
             tocContainer = null;
             updateTocButtonState(false);
         } else {
+            log('目次パネルを開きます');
             createTOC();
             updateTocButtonState(true);
         }
@@ -183,9 +341,15 @@
         }
 
         const messages = getAllMessages();
-        if (messages.length === 0) return;
-
         const userMsgs = getUserMessages();
+
+        log(`目次生成: 全メッセージ=${messages.length}件, ユーザーメッセージ=${userMsgs.length}件`);
+
+        if (messages.length === 0) {
+            logWarn('表示できるメッセージがありません');
+            return;
+        }
+
         const currentActiveIdx = getCurrentSectionIndex(userMsgs);
 
         tocContainer = document.createElement('div');
@@ -322,7 +486,8 @@
 
             a.addEventListener('click', (e) => {
                 e.preventDefault();
-                scrollToElement(msg);
+                log(`目次項目クリック: ${isUser ? `user[${userIndex}]` : 'AI回答'}`);
+                scrollToElement(msg, isUser ? `user[${userIndex}]` : 'AI回答');
             });
 
             li.appendChild(a);
@@ -434,6 +599,8 @@
         toolbarContainer.appendChild(btnNext);
         toolbarContainer.appendChild(btnToc);
         document.body.appendChild(toolbarContainer);
+
+        log('ツールバーを画面に追加しました');
     }
 
     /**
@@ -442,6 +609,7 @@
     document.addEventListener('keydown', (e) => {
         // Escキーで目次を閉じる
         if (e.key === 'Escape' && tocContainer && document.body.contains(tocContainer)) {
+            log('ショートカット検知: Escape (目次クローズ)');
             toggleTocVisibility();
             return;
         }
@@ -449,6 +617,7 @@
         // Alt + ArrowUp: 前のセクションへ
         if (e.altKey && e.key === 'ArrowUp') {
             e.preventDefault();
+            log('ショートカット検知: Alt + ArrowUp');
             scrollToPrevSection();
             return;
         }
@@ -456,6 +625,7 @@
         // Alt + ArrowDown: 次のセクションへ
         if (e.altKey && e.key === 'ArrowDown') {
             e.preventDefault();
+            log('ショートカット検知: Alt + ArrowDown');
             scrollToNextSection();
             return;
         }
@@ -469,6 +639,7 @@
             return;
         }
 
+        log('外側クリック検知: 目次を閉じます');
         toggleTocVisibility();
     });
 
