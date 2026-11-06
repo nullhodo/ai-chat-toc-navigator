@@ -34,11 +34,45 @@
         bot: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="flex-shrink:0;"><rect x="3" y="11" width="18" height="10" rx="2"></rect><circle cx="12" cy="5" r="2"></circle><path d="M12 7v4"></path><line x1="8" y1="16" x2="8.01" y2="16"></line><line x1="16" y1="16" x2="16.01" y2="16"></line></svg>'
     };
 
+    /**
+     * テキストから不要な定型句・ラベル文字列を除去
+     */
+    function cleanMessageText(rawText) {
+        if (!rawText) return '';
+        let text = rawText;
+
+        // 「あなたのプロンプト」を除去
+        text = text.replace(/あなたのプロンプト/gi, '');
+
+        // 「AI xxの回答」「Geminiの回答」「モデルの回答」「ChatGPTの回答」等を除去
+        text = text.replace(/(?:Gemini|モデル|ChatGPT|Claude|AI)\s*(?:の)?\s*回答/gi, '');
+        text = text.replace(/^(?:AI|Gemini|ChatGPT|Claude)\s*[:：]?\s*/gi, '');
+
+        // 余分な空白の正規化
+        text = text.replace(/\s+/g, ' ').trim();
+        return text;
+    }
+
+    /**
+     * 要素からスクリーンリーダー用ラベル等を除去して本文テキストを抽出
+     */
+    function extractCleanText(element) {
+        if (!element) return '';
+        try {
+            const clone = element.cloneNode(true);
+            const unnecessary = clone.querySelectorAll('.visually-hidden, [aria-hidden="true"], h2, [data-sr-only]');
+            unnecessary.forEach((el) => el.remove());
+            return cleanMessageText(clone.textContent || '');
+        } catch (_) {
+            return cleanMessageText(element.textContent || '');
+        }
+    }
+
     // サイトごとの設定
     const siteConfigs = {
         'chatgpt.com': {
-            message: 'article',
-            fallbackMessage: 'article.w-full.text-token-text-primary, [data-testid^="conversation-turn-"]',
+            message: 'article, [data-testid^="conversation-turn-"]',
+            fallbackMessage: '.w-full.text-token-text-primary',
             isUser: (msg, index) => {
                 if (msg.querySelector('[data-message-author-role="user"]')) return true;
                 if (msg.querySelector('[data-message-author-role="assistant"]')) return false;
@@ -46,24 +80,27 @@
             },
             getText: (msg) => {
                 const userEl = msg.querySelector('[data-message-author-role="user"]') || msg;
-                return (userEl.textContent || '').trim().replace(/\s+/g, ' ');
+                return extractCleanText(userEl);
             }
         },
         'gemini.google.com': {
             message: 'user-query, model-response',
             fallbackMessage: '.user-query, .model-response',
             isUser: (msg) => msg.tagName.toLowerCase() === 'user-query',
-            getText: (msg) => (msg.textContent || '').trim().replace(/\s+/g, ' ')
+            getText: (msg) => extractCleanText(msg)
         },
         'claude.ai': {
-            message: '[data-testid="user-message"], [data-testid="chat-message"], .font-claude-message',
-            fallbackMessage: '.font-user-message, .font-claude-message, div.human-message, div.assistant-message',
+            message: '[data-testid="user-message"], [data-testid="chat-message"], .font-claude-message, .font-user-message',
+            fallbackMessage: 'div.human-message, div.assistant-message',
             isUser: (msg) => {
                 if (msg.matches && (msg.matches('[data-testid="user-message"]') || msg.matches('.font-user-message') || msg.matches('.human-message'))) return true;
-                if (msg.querySelector && msg.querySelector('[data-testid="user-message"]')) return true;
+                if (msg.querySelector && (msg.querySelector('[data-testid="user-message"]') || msg.querySelector('.font-user-message'))) return true;
                 return false;
             },
-            getText: (msg) => (msg.textContent || '').trim().replace(/\s+/g, ' ')
+            getText: (msg) => {
+                const userEl = (msg.querySelector && msg.querySelector('[data-testid="user-message"]')) || msg;
+                return extractCleanText(userEl);
+            }
         }
     };
 
@@ -83,6 +120,17 @@
     const HEADER_OFFSET = 80;
 
     /**
+     * 要素リストから親子関係にある重複を除外 (上位コンテナを維持)
+     */
+    function removeDuplicateAndNested(elements) {
+        if (elements.length <= 1) return elements;
+        const unique = Array.from(new Set(elements));
+        return unique.filter((el, i) => {
+            return !unique.some((other, j) => i !== j && other.contains(el));
+        });
+    }
+
+    /**
      * すべてのメッセージ要素を取得
      */
     function getAllMessages() {
@@ -90,7 +138,7 @@
         if (messages.length === 0 && config.fallbackMessage) {
             messages = Array.from(document.querySelectorAll(config.fallbackMessage));
         }
-        return messages;
+        return removeDuplicateAndNested(messages);
     }
 
     /**
@@ -200,7 +248,7 @@
     }
 
     /**
-     * 一つ上のセクションに戻る (user[n] -> user[n-1])
+     * 一つ上のセクションに戻る
      */
     function scrollToPrevSection() {
         log('─── [Prev ボタン押下] ───');
@@ -214,11 +262,10 @@
             return;
         }
 
-        // 各ユーザーメッセージの位置テーブルを出力
         console.table(userMsgs.map((el, i) => {
             const rect = el.getBoundingClientRect();
             return {
-                index: `user[${i + 1}]`,
+                index: `${i + 1}`,
                 top: Math.round(rect.top),
                 bottom: Math.round(rect.bottom),
                 text: (config.getText(el) || '').slice(0, 25)
@@ -240,8 +287,8 @@
 
         if (targetIdx >= 0) {
             const targetEl = userMsgs[targetIdx];
-            log(`移動先決定: user[${targetIdx + 1}] (rect.top: ${Math.round(targetEl.getBoundingClientRect().top)}px)`);
-            scrollToElement(targetEl, `user[${targetIdx + 1}]`);
+            log(`移動先決定: セクション ${targetIdx + 1} (rect.top: ${Math.round(targetEl.getBoundingClientRect().top)}px)`);
+            scrollToElement(targetEl, `セクション ${targetIdx + 1}`);
         } else {
             log('上にあるユーザーメッセージが存在しないため、ページの最上部へスクロールします');
             scrollToTop(userMsgs[0]);
@@ -249,7 +296,7 @@
     }
 
     /**
-     * 一つ下のセクションに進む (user[n] -> user[n+1])
+     * 一つ下のセクションに進む
      */
     function scrollToNextSection() {
         log('─── [Next ボタン押下] ───');
@@ -263,11 +310,10 @@
             return;
         }
 
-        // 各ユーザーメッセージの位置テーブルを出力
         console.table(userMsgs.map((el, i) => {
             const rect = el.getBoundingClientRect();
             return {
-                index: `user[${i + 1}]`,
+                index: `${i + 1}`,
                 top: Math.round(rect.top),
                 bottom: Math.round(rect.bottom),
                 text: (config.getText(el) || '').slice(0, 25)
@@ -289,8 +335,8 @@
 
         if (targetIdx >= 0) {
             const targetEl = userMsgs[targetIdx];
-            log(`移動先決定: user[${targetIdx + 1}] (rect.top: ${Math.round(targetEl.getBoundingClientRect().top)}px)`);
-            scrollToElement(targetEl, `user[${targetIdx + 1}]`);
+            log(`移動先決定: セクション ${targetIdx + 1} (rect.top: ${Math.round(targetEl.getBoundingClientRect().top)}px)`);
+            scrollToElement(targetEl, `セクション ${targetIdx + 1}`);
         } else {
             log('下にあるユーザーメッセージが存在しないため、ページの最下部へスクロールします');
             scrollToBottom(userMsgs[userMsgs.length - 1]);
@@ -352,13 +398,18 @@
 
         const currentActiveIdx = getCurrentSectionIndex(userMsgs);
 
+        // ツールバーの現在位置に追従
+        const toolbarRect = toolbarContainer ? toolbarContainer.getBoundingClientRect() : null;
+        const currentTop = toolbarRect ? `${Math.round(toolbarRect.top)}px` : '50%';
+        const currentTransform = toolbarRect ? 'none' : 'translateY(-50%)';
+
         tocContainer = document.createElement('div');
         tocContainer.id = 'floating-ai-toc-panel';
         Object.assign(tocContainer.style, {
             position: 'fixed',
-            top: '50%',
+            top: currentTop,
             right: '60px',
-            transform: 'translateY(-50%)',
+            transform: currentTransform,
             zIndex: '10000',
             width: '280px',
             maxHeight: '70vh',
@@ -433,8 +484,11 @@
                 userIndex++;
             }
 
-            const rawText = config.getText ? config.getText(msg) : msg.textContent.trim();
-            const snippet = rawText.length > 20 ? rawText.slice(0, 20) + '……' : (rawText || (isUser ? `質問 ${userIndex}` : '回答'));
+            const rawText = config.getText ? config.getText(msg) : extractCleanText(msg);
+            const cleanText = cleanMessageText(rawText);
+            const snippet = cleanText.length > 22 ? cleanText.slice(0, 22) + '……' : cleanText;
+            const fallbackText = isUser ? `質問 ${userIndex}` : '回答';
+            const displayText = snippet || fallbackText;
             const isActive = isUser && (userIndex - 1 === currentActiveIdx);
 
             const li = document.createElement('li');
@@ -442,6 +496,7 @@
 
             const a = document.createElement('a');
             a.href = '#';
+            a.title = cleanText || displayText;
             Object.assign(a.style, {
                 display: 'flex',
                 alignItems: 'center',
@@ -470,7 +525,9 @@
                 textOverflow: 'ellipsis',
                 whiteSpace: 'nowrap'
             });
-            textSpan.textContent = isUser ? `user[${userIndex}] ${snippet}` : `AI ${snippet}`;
+
+            // user[, ] や AI プレフィックスを排除し、シンプルな番号またはスニペットを表示
+            textSpan.textContent = isUser ? `${userIndex}. ${displayText}` : displayText;
 
             a.appendChild(iconSpan);
             a.appendChild(textSpan);
@@ -486,8 +543,8 @@
 
             a.addEventListener('click', (e) => {
                 e.preventDefault();
-                log(`目次項目クリック: ${isUser ? `user[${userIndex}]` : 'AI回答'}`);
-                scrollToElement(msg, isUser ? `user[${userIndex}]` : 'AI回答');
+                log(`目次項目クリック: ${isUser ? `質問 ${userIndex}` : '回答'}`);
+                scrollToElement(msg, isUser ? `質問 ${userIndex}` : '回答');
             });
 
             li.appendChild(a);
@@ -547,6 +604,58 @@
     }
 
     /**
+     * ツールバーのドラッグ移動制御
+     */
+    function enableToolbarDrag(toolbar) {
+        let isDragging = false;
+        let startY = 0;
+        let startTop = 0;
+        let hasMoved = false;
+
+        toolbar.addEventListener('pointerdown', (e) => {
+            isDragging = true;
+            hasMoved = false;
+            startY = e.clientY;
+            startTop = toolbar.getBoundingClientRect().top;
+            try { toolbar.setPointerCapture(e.pointerId); } catch (_) {}
+        });
+
+        toolbar.addEventListener('pointermove', (e) => {
+            if (!isDragging) return;
+            const deltaY = e.clientY - startY;
+            if (Math.abs(deltaY) > 4) {
+                hasMoved = true;
+                const newTop = Math.max(20, Math.min(window.innerHeight - toolbar.offsetHeight - 20, startTop + deltaY));
+                toolbar.style.top = `${newTop}px`;
+                toolbar.style.transform = 'none';
+
+                if (tocContainer) {
+                    tocContainer.style.top = `${newTop}px`;
+                    tocContainer.style.transform = 'none';
+                }
+            }
+        });
+
+        const stopDrag = (e) => {
+            if (!isDragging) return;
+            isDragging = false;
+            try { toolbar.releasePointerCapture(e.pointerId); } catch (_) {}
+        };
+
+        toolbar.addEventListener('pointerup', stopDrag);
+        toolbar.addEventListener('pointercancel', stopDrag);
+
+        // 移動があった場合はクリック発火を防止
+        toolbar.addEventListener('click', (e) => {
+            if (hasMoved) {
+                e.stopPropagation();
+                e.preventDefault();
+                hasMoved = false;
+            }
+        }, true);
+    }
+
+    /**
      * フローティングツールバーを生成
      */
     function createToolbar() {
@@ -566,20 +675,22 @@
             border: '1px solid #e2e8f0',
             borderRadius: '6px',
             boxShadow: '0 4px 12px rgba(0, 0, 0, 0.08)',
-            overflow: 'hidden'
+            overflow: 'hidden',
+            touchAction: 'none',
+            userSelect: 'none'
         });
 
-        // 1. 上へ戻るボタン (user[n] -> user[n-1])
+        // 1. 上へ戻るボタン
         const btnPrev = createToolbarButton(
             ICONS.chevronUp,
-            '前のセクションへ戻る (Alt+↑) [user[n-1]]',
+            '前のセクションへ戻る (Alt+↑)',
             scrollToPrevSection
         );
 
-        // 2. 次へ進むボタン (user[n] -> user[n+1])
+        // 2. 次へ進むボタン
         const btnNext = createToolbarButton(
             ICONS.chevronDown,
-            '次のセクションへ進む (Alt+↓) [user[n+1]]',
+            '次のセクションへ進む (Alt+↓)',
             scrollToNextSection
         );
 
@@ -598,6 +709,9 @@
         toolbarContainer.appendChild(btnPrev);
         toolbarContainer.appendChild(btnNext);
         toolbarContainer.appendChild(btnToc);
+
+        enableToolbarDrag(toolbarContainer);
+
         document.body.appendChild(toolbarContainer);
 
         log('ツールバーを画面に追加しました');
