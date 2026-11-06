@@ -1,6 +1,6 @@
 # Floating TOC on AI Page
 
-ChatGPTおよびGeminiのチャット画面において、目次 (TOC) の表示とセクション間 (user[n] ⇄ user[n-1]) の移動を提供するChrome拡張機能。
+ChatGPT、Gemini、Claudeのチャット画面において、目次 (TOC) の表示とセクション間 (user[n] ⇄ user[n-1]) の移動を提供するChrome拡張機能。
 
 ## 機能
 
@@ -13,6 +13,7 @@ ChatGPTおよびGeminiのチャット画面において、目次 (TOC) の表示
 
 - ChatGPT (`https://chatgpt.com/*`)
 - Gemini (`https://gemini.google.com/*`)
+- Claude (`https://claude.ai/*`)
 
 ## インストール手順
 

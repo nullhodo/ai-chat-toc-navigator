@@ -38,6 +38,16 @@
             fallbackMessage: '.user-query, .model-response',
             isUser: (msg) => msg.tagName.toLowerCase() === 'user-query',
             getText: (msg) => (msg.textContent || '').trim().replace(/\s+/g, ' ')
+        },
+        'claude.ai': {
+            message: '[data-testid="user-message"], [data-testid="chat-message"], .font-claude-message',
+            fallbackMessage: '.font-user-message, .font-claude-message, div.human-message, div.assistant-message',
+            isUser: (msg) => {
+                if (msg.matches && (msg.matches('[data-testid="user-message"]') || msg.matches('.font-user-message') || msg.matches('.human-message'))) return true;
+                if (msg.querySelector && msg.querySelector('[data-testid="user-message"]')) return true;
+                return false;
+            },
+            getText: (msg) => (msg.textContent || '').trim().replace(/\s+/g, ' ')
         }
     };
 
