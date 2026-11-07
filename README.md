@@ -1,4 +1,4 @@
-# Floating TOC on AI Page
+# AI Chat TOC & Navigator
 
 AIチャットサイトで目次表示と前後のセクション移動を行うChrome拡張機能。
 
@@ -28,7 +28,7 @@ ChatGPT、Gemini、Claudeのチャットスレッドにおいて、画面右端�
 ## 3. 構造
 
 ```text
-Floating TOC on AI Page/
+ai-chat-toc-navigator/
 ├── .gitignore
 ├── README.md
 ├── content.js        - 各チャットサイトへのUI注入、目次抽出、スクロールナビゲーション処理
