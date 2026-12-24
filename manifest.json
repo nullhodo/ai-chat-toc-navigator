@@ -1,12 +1,12 @@
 {
     "manifest_version": 3,
-    "name": "AI Chat TOC & Navigator",
-    "version": "1.1",
-    "description": "Displays a floating table of contents and section navigator for ChatGPT, Gemini, and Claude chats.",
+    "name": "AI Chat Customizer",
+    "version": "2.0",
+    "description": "ChatGPT・Gemini・Claudeに目次とセクション移動を追加し、Geminiのタブタイトルと太字の色も変えられる拡張機能",
     "icons": {
-        "128": "icon128.png",
-        "48": "icon48.png",
-        "16": "icon16.png"
+        "128": "icons/icon128.png",
+        "48": "icons/icon48.png",
+        "16": "icons/icon16.png"
     },
     "content_scripts": [
         {
@@ -15,7 +15,26 @@
                 "https://gemini.google.com/*",
                 "https://claude.ai/*"
             ],
-            "js": ["content.js"]
+            "js": [
+                "content/settings.js",
+                "content/toc.js",
+                "content/tab-title.js",
+                "content/main.js"
+            ]
+        },
+        {
+            "matches": [
+                "https://gemini.google.com/*"
+            ],
+            "css": [
+                "content/emphasis.css"
+            ]
         }
-    ]
+    ],
+    "permissions": [
+        "storage"
+    ],
+    "action": {
+        "default_popup": "popup/popup.html"
+    }
 }

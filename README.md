@@ -1,27 +1,24 @@
-# AI Chat TOC & Navigator
+# AI Chat Customizer
 
-AIチャットサイトで目次表示と前後のセクション移動を行うChrome拡張機能。
+AIチャットサイトに目次などの機能を足すChrome拡張機能。
 
 ## 1. 概要
 
-ChatGPT、Gemini、Claudeのチャットスレッドにおいて、画面右端にフローティングナビゲーションバーを常駐させ、目次 (TOC) の展開とセクション単位 (user[n] ⇄ user[n-1]) の移動を提供する。
+| 機能 | 対象サイト | 内容 |
+| --- | --- | --- |
+| 目次とセクション移動 | ChatGPT、Gemini、Claude | 画面右端のツールバーから目次を開き、質問ごとに前後へ移動する |
+| チャット名をタブに表示 | Gemini | 開いているチャットの名前をブラウザのタブタイトルにする |
+| 太字を赤文字にする | Gemini | ページ内の太字を赤色で表示する |
 
-### 主な機能
-
-- セクション戻る: 現在閲覧中のセクションから一つ前 (user[n-1]) の質問へスムーズスクロール
-- セクション進む: 次 (user[n+1]) の質問へスムーズスクロール
-- 目次 (TOC) 表示: スレッド全体の構造と質問テキスト冒頭を展開。現在位置をハイライト表示
-- UIの共存: 目次パネルとツールバーが並列して配置され、目次を開いたままセクション移動ボタンを操作可能
-- キーボード操作対応: 各種ショートカットキーでマウスを使わずに素早く移動
+ツールバーのアイコンから開くポップアップで、機能ごとにON/OFFできる。変更は開いているページにもすぐ反映される。
 
 ## 2. 仕組み
 
 - プラットフォーム: Chrome Extension (Manifest V3)
-- 言語: JavaScript (Vanilla ES6+)
-- スタイル: ピュアCSS (インラインスタイル、外部ライブラリ不使用)
-- アイコン: インラインSVG (絵文字不使用)
-- 対応サイト:
-  - ChatGPT (`https://chatgpt.com/*`): `<article>` および `[data-message-author-role]`
+- 言語: JavaScript、CSS (外部ライブラリ不使用)
+- 権限: `storage` (ON/OFFの設定を保存するため)
+- メッセージの検出:
+  - ChatGPT (`https://chatgpt.com/*`): `<article>` および `[data-testid^="conversation-turn-"]`
   - Gemini (`https://gemini.google.com/*`): `<user-query>` および `<model-response>`
   - Claude (`https://claude.ai/*`): `[data-testid="user-message"]`, `.font-claude-message`, `[data-testid="chat-message"]`
 
@@ -29,13 +26,16 @@ ChatGPT、Gemini、Claudeのチャットスレッドにおいて、画面右端�
 
 ```text
 ai-chat-toc-navigator/
-├── .gitignore
 ├── README.md
-├── content.js        - 各チャットサイトへのUI注入、目次抽出、スクロールナビゲーション処理
-├── icon16.png
-├── icon48.png
-├── icon128.png
-└── manifest.json     - Chrome拡張機能マニフェスト (Manifest V3)
+├── manifest.json
+├── content/
+│   ├── settings.js   - 設定の初期値、読み込み、保存、変更の検知
+│   ├── toc.js        - 目次とセクション移動
+│   ├── tab-title.js  - チャット名をタブに表示
+│   ├── emphasis.css  - 太字の赤文字化
+│   └── main.js       - 設定に応じて各機能を起動・停止
+├── popup/            - ON/OFFを切り替えるポップアップ
+└── icons/            - 拡張機能のアイコン
 ```
 
 ## 4. インストール手順
@@ -45,7 +45,9 @@ ai-chat-toc-navigator/
 | 1 | Chromeで `chrome://extensions` を開く |
 | 2 | 画面右上の「デベロッパーモード」を有効化する |
 | 3 | 「パッケージ化されていない拡張機能を読み込む」をクリックし、本ディレクトリを選択する |
-| 4 | 対応サイトを開き、画面右側にナビゲーションバーが表示されることを確認する |
+| 4 | 対応サイトを開き、画面右側にツールバーが表示されることを確認する |
+
+「Gemini Chat Tab Title」と「Gemini Emphasis Style Changer」の機能を含むため、これらを使っている場合は無効にする。
 
 ## 5. 操作方法
 
