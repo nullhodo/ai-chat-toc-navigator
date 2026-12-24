@@ -5,6 +5,9 @@
     let tocContainer = null;
     let toolbarContainer = null;
 
+    // 停止時にイベントリスナーをまとめて解除する
+    let controller = null;
+
     // アクセントカラー (Rose / Crimson)
     const ACCENT_COLOR = '#e11d48';
 
@@ -638,7 +641,7 @@
                     tocContainer.style.transform = 'none';
                 }
             }
-        });
+        }, { signal: controller.signal });
 
         const stopDrag = (e) => {
             if (!isDragging) return;
@@ -646,8 +649,8 @@
             try { toolbar.releasePointerCapture(e.pointerId); } catch (_) {}
         };
 
-        window.addEventListener('pointerup', stopDrag);
-        window.addEventListener('pointercancel', stopDrag);
+        window.addEventListener('pointerup', stopDrag, { signal: controller.signal });
+        window.addEventListener('pointercancel', stopDrag, { signal: controller.signal });
 
         // 移動があった場合はクリック発火を防止
         toolbar.addEventListener('click', (e) => {
@@ -724,7 +727,7 @@
     /**
      * キーボードショートカット・外側クリックによる制御
      */
-    document.addEventListener('keydown', (e) => {
+    function handleKeydown(e) {
         // Escキーで目次を閉じる
         if (e.key === 'Escape' && tocContainer && document.body.contains(tocContainer)) {
             log('ショートカット検知: Escape (目次クローズ)');
@@ -747,9 +750,9 @@
             scrollToNextSection();
             return;
         }
-    });
+    }
 
-    document.addEventListener('pointerdown', (e) => {
+    function handleOutsidePointerdown(e) {
         if (!tocContainer || !document.body.contains(tocContainer)) return;
 
         // 目次パネルまたはツールバー内のクリックは無視
@@ -759,12 +762,24 @@
 
         log('外側クリック検知: 目次を閉じます');
         toggleTocVisibility();
-    });
-
-    // 初期化処理
-    if (document.body) {
-        createToolbar();
-    } else {
-        document.addEventListener('DOMContentLoaded', createToolbar);
     }
+
+    function start() {
+        controller = new AbortController();
+        const { signal } = controller;
+        document.addEventListener('keydown', handleKeydown, { signal });
+        document.addEventListener('pointerdown', handleOutsidePointerdown, { signal });
+        createToolbar();
+    }
+
+    function stop() {
+        controller.abort();
+        controller = null;
+        tocContainer?.remove();
+        tocContainer = null;
+        toolbarContainer?.remove();
+        toolbarContainer = null;
+    }
+
+    globalThis.aiChatCustomizer.features.toc = { start, stop };
 })();
