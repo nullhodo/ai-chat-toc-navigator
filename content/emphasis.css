@@ -1,0 +1,3 @@
+html.ai-chat-red-bold :is(strong, b) {
+    color: #ce0404 !important;
+}

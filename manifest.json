@@ -21,6 +21,14 @@
                 "content/tab-title.js",
                 "content/main.js"
             ]
+        },
+        {
+            "matches": [
+                "https://gemini.google.com/*"
+            ],
+            "css": [
+                "content/emphasis.css"
+            ]
         }
     ],
     "permissions": [

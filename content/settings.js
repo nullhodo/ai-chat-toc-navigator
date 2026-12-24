@@ -3,7 +3,8 @@
 
     const DEFAULTS = {
         toc: true,
-        tabTitle: true
+        tabTitle: true,
+        redBold: true
     };
 
     function load() {

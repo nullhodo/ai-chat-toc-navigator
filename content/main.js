@@ -4,6 +4,12 @@
     const { features, settings } = globalThis.aiChatCustomizer;
     const active = new Set();
 
+    features.redBold = {
+        host: "gemini.google.com",
+        start: () => document.documentElement.classList.add("ai-chat-red-bold"),
+        stop: () => document.documentElement.classList.remove("ai-chat-red-bold")
+    };
+
     function apply(values) {
         for (const [key, feature] of Object.entries(features)) {
             if (feature.host && feature.host !== location.hostname) continue;
