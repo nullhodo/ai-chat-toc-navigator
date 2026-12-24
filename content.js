@@ -609,14 +609,23 @@
             hasMoved = false;
             startY = e.clientY;
             startTop = toolbar.getBoundingClientRect().top;
-            try { toolbar.setPointerCapture(e.pointerId); } catch (_) {}
         });
 
-        toolbar.addEventListener('pointermove', (e) => {
+        // 素早い操作ではポインターが先にツールバー外へ出るため、windowで受ける
+        window.addEventListener('pointermove', (e) => {
             if (!isDragging) return;
+            // ツールバー外でボタンが離された場合
+            if (e.buttons === 0) {
+                isDragging = false;
+                return;
+            }
             const deltaY = e.clientY - startY;
-            if (Math.abs(deltaY) > 4) {
-                hasMoved = true;
+            if (hasMoved || Math.abs(deltaY) > 4) {
+                if (!hasMoved) {
+                    hasMoved = true;
+                    // pointerdown時にキャプチャするとclickがボタンに届かないため、ドラッグ確定後に行う
+                    try { toolbar.setPointerCapture(e.pointerId); } catch (_) {}
+                }
                 const newTop = Math.max(20, Math.min(window.innerHeight - toolbar.offsetHeight - 20, startTop + deltaY));
                 toolbar.style.top = `${newTop}px`;
                 toolbar.style.transform = 'none';
@@ -634,8 +643,8 @@
             try { toolbar.releasePointerCapture(e.pointerId); } catch (_) {}
         };
 
-        toolbar.addEventListener('pointerup', stopDrag);
-        toolbar.addEventListener('pointercancel', stopDrag);
+        window.addEventListener('pointerup', stopDrag);
+        window.addEventListener('pointercancel', stopDrag);
 
         // 移動があった場合はクリック発火を防止
         toolbar.addEventListener('click', (e) => {
