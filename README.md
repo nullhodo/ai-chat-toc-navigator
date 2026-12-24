@@ -31,10 +31,9 @@ ChatGPT、Gemini、Claudeのチャットスレッドにおいて、画面右端�
 ai-chat-toc-navigator/
 ├── .gitignore
 ├── README.md
-├── content.js        - 各チャットサイトへのUI注入、目次抽出、スクロールナビゲーション処理
-├── icon16.png
-├── icon48.png
-├── icon128.png
+├── content/
+│   └── toc.js        - 各チャットサイトへのUI注入、目次抽出、スクロールナビゲーション処理
+├── icons/            - 拡張機能のアイコン
 └── manifest.json     - Chrome拡張機能マニフェスト (Manifest V3)
 ```
 
