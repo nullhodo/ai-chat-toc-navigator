@@ -18,6 +18,7 @@
             "js": [
                 "content/settings.js",
                 "content/toc.js",
+                "content/tab-title.js",
                 "content/main.js"
             ]
         }

@@ -2,7 +2,8 @@
     "use strict";
 
     const DEFAULTS = {
-        toc: true
+        toc: true,
+        tabTitle: true
     };
 
     function load() {
