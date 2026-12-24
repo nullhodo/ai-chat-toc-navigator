@@ -1,8 +1,8 @@
 {
     "manifest_version": 3,
-    "name": "AI Chat TOC & Navigator",
-    "version": "1.1",
-    "description": "Displays a floating table of contents and section navigator for ChatGPT, Gemini, and Claude chats.",
+    "name": "AI Chat Customizer",
+    "version": "2.0",
+    "description": "ChatGPT・Gemini・Claudeに目次とセクション移動を追加し、Geminiのタブタイトルと太字の色も変えられる拡張機能",
     "icons": {
         "128": "icons/icon128.png",
         "48": "icons/icon48.png",
