@@ -44,6 +44,9 @@
         // 「あなたのプロンプト」を除去
         text = text.replace(/あなたのプロンプト/gi, '');
 
+        // 先頭の「あなたが送信したメッセージ」を除去 (本文中の同じ語句は残す)
+        text = text.replace(/^\s*あなたが送信したメッセージ\s*[:：]?\s*/, '');
+
         // 「AI xxの回答」「Geminiの回答」「モデルの回答」「ChatGPTの回答」等を除去
         text = text.replace(/(?:Gemini|モデル|ChatGPT|Claude|AI)\s*(?:の)?\s*回答/gi, '');
         text = text.replace(/^(?:AI|Gemini|ChatGPT|Claude)\s*[:：]?\s*/gi, '');
