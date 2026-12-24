@@ -182,26 +182,18 @@
             targetMargin: HEADER_OFFSET
         });
 
-        // 1. scrollIntoView によるスクロール
-        try {
+        // 両方を実行すると移動量が二重になるため、どちらか一方だけを使う
+        if (container === window) {
             element.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        } catch (e) {
-            logWarn('scrollIntoView 失敗:', e);
+            return;
         }
 
-        // 2. 内部コンテナの scrollTop 直接制御 (フォールバック)
-        if (container !== window) {
-            try {
-                const containerRect = container.getBoundingClientRect();
-                const targetScrollTop = container.scrollTop + (rectBefore.top - containerRect.top) - HEADER_OFFSET;
-                container.scrollTo({
-                    top: Math.max(0, targetScrollTop),
-                    behavior: 'smooth'
-                });
-            } catch (e) {
-                logWarn('container.scrollTo 失敗:', e);
-            }
-        }
+        const containerRect = container.getBoundingClientRect();
+        const targetScrollTop = container.scrollTop + (rectBefore.top - containerRect.top) - HEADER_OFFSET;
+        container.scrollTo({
+            top: Math.max(0, targetScrollTop),
+            behavior: 'smooth'
+        });
     }
 
     /**
